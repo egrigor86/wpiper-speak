@@ -65,9 +65,8 @@ internal sealed class Voice : IDisposable
             ];
             if (settings.Speakers > 1) inputs.Add(NamedOnnxValue.CreateFromTensor("sid", new DenseTensor<long>(new long[] { 0 }, [1])));
             float[] audio;
-            using (var results = _session.Run(inputs)) audio = [.. results[0].AsEnumerable<float>()];
-            if (audio.Length == 0) continue; // Only punctuation, such as "...".
-            yield return [.. new float[pause], .. audio];
+            using (var results = _session.Run(inputs)) audio = [.. new float[pause], .. results[0].AsEnumerable<float>()];
+            yield return audio;
             pause = settings.SampleRate / 5;
         }
         if (pause == 0) throw new NothingToSayException();

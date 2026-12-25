@@ -191,7 +191,7 @@ internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[],
         });
         await foreach (var part in parts.Reader.ReadAllAsync(ct))
         {
-            context.Response.ContentType = "audio/wav";
+            if (!context.Response.HasStarted) context.Response.ContentType = "audio/wav"; // Not before: there may be an error to send instead.
             await context.Response.Body.WriteAsync(part, ct);
             await context.Response.Body.FlushAsync(ct);
         }
