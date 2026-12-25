@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>WPiperSpeak.AppTests</AssemblyName>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless.XUnit" Version="12.2.2" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <ProjectReference Include="../../WPiperSpeak.csproj" />
+    <Content Include="../test_voice.onnx*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

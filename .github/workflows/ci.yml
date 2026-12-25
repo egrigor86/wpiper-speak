@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+env:
+  AVALONIA_TELEMETRY_OPTOUT: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
 jobs:
   build:
     runs-on: windows-latest
@@ -26,6 +30,15 @@ jobs:
           python-version: '3.12'
       - run: dotnet publish WPiperSpeak.csproj -c Release -o publish
       - run: python tests/check.py wpiper publish
+      - run: dotnet run --project tests/App
+      - run: tests/open-window.ps1 publish pictures
+        shell: powershell
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: wpiper-speak-win-x64

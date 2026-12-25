@@ -2,24 +2,42 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>wpiper-speak</AssemblyName>
+    <Version>0.2.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishTrimmed>true</PublishTrimmed>
     <DebugType>none</DebugType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>App/icon.ico</ApplicationIcon>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;reference/**;publish/**;wpiper/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="App/icon.ico" />
+    <InternalsVisibleTo Include="WPiperSpeak.AppTests" />
     <Content Include="native/win-x64/espeak-ng.dll" Link="espeak-ng.dll" CopyToOutputDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
     <Content Include="espeak-ng-data/**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="LICENSE" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- Files for C++ developers that the ONNX Runtime package includes. -->
-  <Target Name="DropLinkLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
+  <!-- A second small .exe that starts the same program without a console window; Program.cs opens the window for it. -->
+  <Target Name="CreateWindowLauncher" AfterTargets="_CreateAppHost" DependsOnTargets="_CreateAppHost" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <PropertyGroup>
+      <WindowLauncher>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)wpiper-speak-gui.exe</WindowLauncher>
+    </PropertyGroup>
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)" AppHostDestinationPath="$(WindowLauncher)" AppBinaryName="$(AssemblyName).dll"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')" WindowsGraphicalUserInterface="true" />
+    <Copy SourceFiles="$(WindowLauncher)" DestinationFolder="$(OutDir)" />
+  </Target>
+  <!-- Leaves out files for C++ developers that some packages include. -->
+  <Target Name="ChooseFilesToPublish" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.lib'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.lib' or '%(Extension)' == '.pdb'" />
+      <ResolvedFileToPublish Include="$(OutDir)wpiper-speak-gui.exe" RelativePath="wpiper-speak-gui.exe" CopyToPublishDirectory="PreserveNewest" Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
     </ItemGroup>
   </Target>
 </Project>

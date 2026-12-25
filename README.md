@@ -1,7 +1,16 @@
 # wpiper-speak
 
 Speaks text with a [Piper](https://github.com/OHF-voice/piper1-gpl) or
-[wpiper](https://github.com/egrigor86/wpiper) voice. One small Windows program; no Python.
+[wpiper](https://github.com/egrigor86/wpiper) voice. For Windows; no Python.
+
+## The window
+
+Open `wpiper-speak-gui.exe`. Choose the folder your voices are in, type something, and pick **Play**,
+**Save** or **Play and save**. The button at the top of the sidebar folds it away, and minimizing puts
+the window in the system tray (turn that off in the View menu). Playing starts once all of the speech
+has been made. Your choices are kept in `%LOCALAPPDATA%\wpiper-speak\settings.json`; what you type is not.
+
+## The command line
 
 ```
 echo The washing is done | wpiper-speak --model christopher.onnx --out done.wav
@@ -9,7 +18,7 @@ echo The washing is done | wpiper-speak --model christopher.onnx --out done.wav
 
 It reads UTF-8 text from standard input and needs both of the voice's files, `name.onnx` and
 `name.onnx.json`, side by side. Only voices that use espeak phonemes work, which is most of them. A
-voice with several speakers uses the first.
+voice with several speakers uses the first. Run without options, `wpiper-speak` opens the window.
 
 ## Build
 
@@ -19,6 +28,9 @@ Needs the .NET 10 SDK:
 dotnet publish WPiperSpeak.csproj -c Release -o publish
 ```
 
+Building sends anonymous usage data to Avalonia unless `AVALONIA_TELEMETRY_OPTOUT=1` is set. The
+program itself sends nothing.
+
 Keep the whole `publish` folder together; the program needs the files beside it. Each CI run also
 builds it on Windows, checks it against wpiper, and attaches it as `wpiper-speak-win-x64`.
 
@@ -26,10 +38,12 @@ builds it on Windows, checks it against wpiper, and attaches it as `wpiper-speak
 
 | | |
 |---|---|
-| `Program.cs`, `Phonemizer.cs`, `Voice.cs` | the program: command line, text to phonemes, phonemes to audio |
+| `Program.cs`, `Speaker.cs`, `Phonemizer.cs`, `Voice.cs` | the program: command line, text to phonemes, phonemes to audio |
+| `App/` | the window |
 | `native/win-x64/`, `build-espeak.sh` | the espeak-ng DLL and the script that builds it |
 | `espeak-ng-data/` | language data, including Australian English |
 | `tests/check.py` | compares phonemes with wpiper's, and makes some audio (Windows only) |
+| `tests/App/`, `tests/open-window.ps1` | test the window without a screen, and the real one on Windows |
 | `docs/NOTES.md` | what other programs rely on, and how it differs from wpiper |
 | `reference/wpiper/` | parts of the Python wpiper to read while adding features; not built or shipped |
 
@@ -45,4 +59,5 @@ GNU GPL version 3 or later (see [LICENSE](LICENSE)), because it includes GPL wor
   comes from piper1-gpl. That test voice only makes noise.
 - `reference/wpiper/`: unchanged files from wpiper at commit `dd89b197`.
 
-It also uses [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).
+It also uses [ONNX Runtime](https://github.com/microsoft/onnxruntime) and
+[Avalonia](https://github.com/AvaloniaUI/Avalonia) (both MIT).

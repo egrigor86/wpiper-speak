@@ -10,11 +10,15 @@ internal sealed partial class Phonemizer
     private const int Synchronous = 2, DetectEncoding = 0, Ipa = 2;
     private const int SentenceEnd = 0x80000;
 
+    private static bool _started;
+
+    /// <summary>espeak-ng has one language at a time for the whole program, so only the newest Phonemizer may be used.</summary>
     public Phonemizer(string dataFolder, string voice)
     {
         // espeak-ng ends the whole program if its data is missing, without saying why.
         if (!File.Exists(Path.Combine(dataFolder, "phontab"))) throw new FileNotFoundException($"The language data is missing from {dataFolder}.");
-        if (espeak_Initialize(Synchronous, 0, dataFolder, 0) < 0) throw new InvalidOperationException("espeak-ng did not start.");
+        if (!_started && espeak_Initialize(Synchronous, 0, dataFolder, 0) < 0) throw new InvalidOperationException("espeak-ng did not start.");
+        _started = true;
         // Voices go by file name, so a language code such as en-gb may need looking up.
         if (espeak_SetVoiceByName(voice) != 0
             && (VoiceForLanguage(dataFolder, voice) is not { } other || espeak_SetVoiceByName(other) != 0))

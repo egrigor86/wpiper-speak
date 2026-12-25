@@ -38,12 +38,10 @@ internal sealed record VoiceSettings(string EspeakVoice, int SampleRate, int Spe
 
 internal sealed class Voice : IDisposable
 {
-    private readonly VoiceSettings _settings;
     private readonly InferenceSession _session;
 
-    public Voice(string model, VoiceSettings settings)
+    public Voice(string model)
     {
-        _settings = settings;
         // Windows has an older onnxruntime.dll of its own; once this one is loaded, it is the one used.
         if (OperatingSystem.IsWindows()) NativeLibrary.Load(Path.Combine(AppContext.BaseDirectory, "onnxruntime.dll"));
         OrtEnv.Instance().DisableTelemetryEvents();
@@ -51,20 +49,21 @@ internal sealed class Voice : IDisposable
     }
 
     /// <summary>One sentence at a time, as voices are trained, with a short pause between.</summary>
-    public float[] Speak(IEnumerable<string> sentences)
+    public float[] Speak(IEnumerable<string> sentences, VoiceSettings settings, CancellationToken ct)
     {
         var audio = new List<float>();
         foreach (var sentence in sentences.Where(s => !string.IsNullOrWhiteSpace(s)))
         {
-            if (audio.Count > 0) audio.AddRange(new float[_settings.SampleRate / 5]);
-            var ids = _settings.Encode(sentence);
+            ct.ThrowIfCancellationRequested();
+            if (audio.Count > 0) audio.AddRange(new float[settings.SampleRate / 5]);
+            var ids = settings.Encode(sentence);
             List<NamedOnnxValue> inputs =
             [
                 NamedOnnxValue.CreateFromTensor("input", new DenseTensor<long>(ids, [1, ids.Length])),
                 NamedOnnxValue.CreateFromTensor("input_lengths", new DenseTensor<long>(new long[] { ids.Length }, [1])),
-                NamedOnnxValue.CreateFromTensor("scales", new DenseTensor<float>(new[] { _settings.Noise, _settings.Length, _settings.NoiseW }, [3])),
+                NamedOnnxValue.CreateFromTensor("scales", new DenseTensor<float>(new[] { settings.Noise, settings.Length, settings.NoiseW }, [3])),
             ];
-            if (_settings.Speakers > 1) inputs.Add(NamedOnnxValue.CreateFromTensor("sid", new DenseTensor<long>(new long[] { 0 }, [1])));
+            if (settings.Speakers > 1) inputs.Add(NamedOnnxValue.CreateFromTensor("sid", new DenseTensor<long>(new long[] { 0 }, [1])));
             using var results = _session.Run(inputs);
             audio.AddRange(results[0].AsEnumerable<float>());
         }

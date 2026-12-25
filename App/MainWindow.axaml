@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="WPiperSpeak.MainWindow" Title="wpiper-speak" Width="820" Height="560" MinWidth="560" MinHeight="420">
+  <Window.Styles>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="ListBox#Modes ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Height" Value="44" />
+    </Style>
+  </Window.Styles>
+  <DockPanel>
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="_File">
+        <MenuItem x:Name="OpenFolderItem" Header="_Open voice folder…" InputGesture="Ctrl+O" />
+        <MenuItem x:Name="RefreshItem" Header="_Refresh voices" InputGesture="F5" />
+        <Separator />
+        <MenuItem x:Name="SaveLastItem" Header="_Save last speech…" InputGesture="Ctrl+S" IsEnabled="False" />
+        <Separator />
+        <MenuItem x:Name="ExitItem" Header="E_xit" />
+      </MenuItem>
+      <MenuItem Header="_Speech">
+        <MenuItem x:Name="SpeakItem" Header="_Speak" InputGesture="Ctrl+Enter" />
+        <MenuItem x:Name="StopItem" Header="S_top" InputGesture="Escape" IsEnabled="False" />
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem x:Name="SidebarItem" Header="Show _sidebar" InputGesture="Ctrl+B" ToggleType="CheckBox" />
+        <MenuItem x:Name="TrayItem" Header="_Minimize to the system tray" ToggleType="CheckBox" />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem x:Name="AboutItem" Header="_About wpiper-speak" />
+      </MenuItem>
+    </Menu>
+
+    <Border DockPanel.Dock="Bottom" Padding="12,6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <DockPanel>
+        <ProgressBar x:Name="Busy" DockPanel.Dock="Right" IsIndeterminate="True" IsVisible="False" Width="120" MinWidth="0" Margin="12,0,0,0" />
+        <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </DockPanel>
+    </Border>
+
+    <SplitView x:Name="Sidebar" DisplayMode="CompactInline" CompactPaneLength="48" OpenPaneLength="190">
+      <SplitView.Pane>
+        <DockPanel>
+          <Button x:Name="SidebarButton" DockPanel.Dock="Top" Width="48" Height="44" Padding="0" Background="Transparent"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                  ToolTip.Tip="Show or hide the sidebar" AutomationProperties.Name="Show or hide the sidebar">
+            <PathIcon Width="16" Height="16" Data="M3,5 H21 V7 H3 Z M3,11 H21 V13 H3 Z M3,17 H21 V19 H3 Z" />
+          </Button>
+          <ListBox x:Name="Modes" Background="Transparent" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBoxItem ToolTip.Tip="Speak" AutomationProperties.Name="Speak">
+              <StackPanel Orientation="Horizontal">
+                <Panel Width="48">
+                  <PathIcon Width="18" Height="18" Data="M3,9 V15 H7 L12,20 V4 L7,9 Z M14,8 V16 C15.5,15.3 16.5,13.8 16.5,12 C16.5,10.2 15.5,8.7 14,8 Z M14,3.2 V5.3 C16.9,6.2 19,8.8 19,12 C19,15.2 16.9,17.8 14,18.7 V20.8 C18,19.9 21,16.3 21,12 C21,7.7 18,4.1 14,3.2 Z" />
+                </Panel>
+                <TextBlock Text="Speak" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem ToolTip.Tip="Pronunciation" AutomationProperties.Name="Pronunciation">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Width="48" Text="ə" FontSize="22" TextAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Text="Pronunciation" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
+          </ListBox>
+        </DockPanel>
+      </SplitView.Pane>
+
+      <Grid RowDefinitions="Auto,*" Margin="20,12,20,16" RowSpacing="16">
+        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+          <TextBlock Text="Voice folder" VerticalAlignment="Center" />
+          <TextBlock x:Name="FolderText" Grid.Column="1" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" />
+          <Button x:Name="FolderButton" Grid.Column="2" Content="Choose…" AutomationProperties.Name="Choose voice folder" />
+          <TextBlock Grid.Row="1" Text="Voice" VerticalAlignment="Center" />
+          <ComboBox x:Name="Voices" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" PlaceholderText="No voices yet" AutomationProperties.Name="Voice" />
+        </Grid>
+
+        <Grid x:Name="SpeakPage" Grid.Row="1" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+          <TextBlock Classes="title" Text="Speak" />
+          <TextBox x:Name="Input" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="Type or paste what to say" AutomationProperties.Name="Text to speak" />
+          <DockPanel Grid.Row="2">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+              <Button x:Name="StopButton" Content="Stop" IsEnabled="False" />
+              <Button x:Name="SpeakButton" Classes="accent" Content="Speak" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <RadioButton x:Name="PlayChoice" GroupName="Action" Content="Play" />
+              <RadioButton x:Name="SaveChoice" GroupName="Action" Content="Save" />
+              <RadioButton x:Name="BothChoice" GroupName="Action" Content="Play and save" />
+            </StackPanel>
+          </DockPanel>
+        </Grid>
+
+        <Grid x:Name="PhonemesPage" Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto,*" RowSpacing="10" IsVisible="False">
+          <TextBlock Classes="title" Text="Pronunciation" />
+          <TextBlock Grid.Row="1" TextWrapping="Wrap" Text="See how the voice will say something, in phonetic symbols." />
+          <TextBox x:Name="PhonemesInput" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="Type or paste words to check" AutomationProperties.Name="Words to check" />
+          <Button x:Name="PhonemesButton" Grid.Row="3" Classes="accent" Content="Show pronunciation" />
+          <TextBox x:Name="PhonemesOutput" Grid.Row="4" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontSize="16" AutomationProperties.Name="Pronunciation" />
+        </Grid>
+      </Grid>
+    </SplitView>
+  </DockPanel>
+</Window>
