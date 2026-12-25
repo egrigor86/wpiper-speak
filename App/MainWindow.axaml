@@ -29,6 +29,7 @@
         <MenuItem x:Name="TrayItem" Header="_Minimize to the system tray" ToggleType="CheckBox" />
       </MenuItem>
       <MenuItem Header="_Help">
+        <MenuItem x:Name="TesterItem" Header="Open the API _tester" />
         <MenuItem x:Name="AboutItem" Header="_About wpiper-speak" />
       </MenuItem>
     </Menu>

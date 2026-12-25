@@ -8,6 +8,7 @@ namespace WPiperSpeak;
 internal static class Program
 {
     private const string WindowProgram = "wpiper-speak-gui";
+    public const string TesterProgram = "wpiper-speak-tester";
 
     private const string Usage = "Usage: wpiper-speak --model voice.onnx [--out file.wav] [--phonemes]\n"
         + "Reads UTF-8 text from standard input and writes a WAV file to --out, or to standard output.\n"
@@ -17,7 +18,9 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == WindowProgram) return App.Run(args);
+        var program = Path.GetFileNameWithoutExtension(Environment.ProcessPath);
+        if (program == WindowProgram) return App.Run(args);
+        if (program == TesterProgram) return App.RunTester(args);
         // Started by hand, not by another program that is about to send text.
         if (args.Length == 0 && !Console.IsInputRedirected)
         {

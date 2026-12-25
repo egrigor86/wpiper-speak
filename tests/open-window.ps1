@@ -63,6 +63,26 @@ try {
   Start-Sleep 1
   Save-Picture 'api'
 
+  # The tester, against the running API. It takes the port from the saved settings.
+  $folder = Join-Path (Resolve-Path $Pictures) 'clips'
+  $tester = Start-Process (Join-Path (Split-Path $exe) 'wpiper-speak-tester.exe') -PassThru
+  $testerHandle = Wait-For 'the tester' { $tester.Refresh(); if ($tester.HasExited) { throw "The tester exited with $($tester.ExitCode)" }; if ($tester.MainWindowHandle -ne 0) { $tester.MainWindowHandle } }
+  $window = [Windows.Automation.AutomationElement]::FromHandle($testerHandle)
+  function Set-Box([string]$Id, [string]$Value) { (Wait-For $Id { Find $Id }).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Value) }
+  $base = (Wait-For 'the base URL' { Find 'BaseUrl' }).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
+  if ($base -ne 'http://127.0.0.1:8036') { throw "The tester started with $base" }
+  Set-Box 'SpeakRoute' '/my-home/say'
+  Set-Box 'Key' 'test-key-123'
+  Set-Box 'Input' 'Hello from the tester.'
+  Set-Box 'OutputFolder' $folder
+  (Find 'SendButton').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  $clip = Wait-For 'the clip' { Get-ChildItem $folder -Filter *.wav -ErrorAction SilentlyContinue }
+  Write-Host "The tester saved $($clip.Name), $($clip.Length) bytes"
+  Start-Sleep 1
+  Save-Picture 'tester'
+  $tester.CloseMainWindow() | Out-Null
+  if (-not $tester.WaitForExit(15000)) { throw 'The tester did not close' }
+
   $process.CloseMainWindow() | Out-Null
   if (-not $process.WaitForExit(15000)) { throw 'Closing the window did not end the program' }
   if ($process.ExitCode -ne 0) { throw "Exited with $($process.ExitCode)" }
@@ -70,4 +90,4 @@ try {
   Write-Host 'The window works.'
 }
 catch { Save-Picture 'failed'; throw }
-finally { if (-not $process.HasExited) { $process.Kill() } }
+finally { foreach ($p in $process, $tester) { if ($p -and -not $p.HasExited) { $p.Kill() } } }

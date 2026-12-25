@@ -11,6 +11,7 @@ namespace WPiperSpeak;
 internal sealed partial class App : Application
 {
     private static EventWaitHandle? _showRequest;
+    private static bool _tester;
 
     /// <summary>Opens the window, or brings forward the one that is already open or in the tray.</summary>
     public static int Run(string[] args)
@@ -25,14 +26,25 @@ internal sealed partial class App : Application
                 return 0;
             }
         }
-        return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnMainWindowClose);
+        return Start(args);
     }
+
+    public static int RunTester(string[] args)
+    {
+        _tester = true;
+        return Start(args);
+    }
+
+    private static int Start(string[] args) =>
+        AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnMainWindowClose);
 
     public override void Initialize() => Styles.Add(new FluentTheme());
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        if (_tester && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime alone)
+            alone.MainWindow = new TesterWindow(File.Exists(Settings.DefaultPath) ? Settings.Load(Settings.DefaultPath).ApiPort : null);
+        else if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var window = new MainWindow(Settings.Load(Settings.DefaultPath));
             desktop.MainWindow = window;

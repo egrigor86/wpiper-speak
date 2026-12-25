@@ -82,6 +82,21 @@ internal static class Wav
     /// <summary>16-bit mono, as loud as it can be without distortion.</summary>
     public static byte[] From(float[] audio, int rate) => [.. Header(rate, (uint)audio.Length * 2), .. Samples(audio, Gain(audio))];
 
+    public static bool Is(ReadOnlySpan<byte> file) => file.Length > 44 && file.StartsWith("RIFF"u8) && file[8..].StartsWith("WAVE"u8);
+
+    /// <summary>Corrects the lengths in a WAV file that was streamed, which said the most there could be.</summary>
+    public static void FixLengths(byte[] wav)
+    {
+        BinaryPrimitives.WriteUInt32LittleEndian(wav.AsSpan(4), (uint)wav.Length - 8);
+        for (long at = 12; at + 8 <= wav.Length;)
+        {
+            var chunk = wav.AsSpan((int)at);
+            long length = BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]), room = wav.Length - at - 8;
+            if (length > room) BinaryPrimitives.WriteUInt32LittleEndian(chunk[4..], (uint)(length = room));
+            at += 8 + length + length % 2;
+        }
+    }
+
     public static float Gain(float[] audio) => short.MaxValue / Math.Max(0.01f, audio.Max(Math.Abs));
 
     public static byte[] Samples(float[] audio, float gain)

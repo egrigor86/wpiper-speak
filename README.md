@@ -17,6 +17,11 @@ connect, and add as many routes as you like. Each has its own name, and its own 
 happens to the speech: send it back, stream it, play it here, save it here, or send it on to an outgoing route.
 See [docs/API.md](docs/API.md) for how to call it.
 
+## The API tester
+
+`wpiper-speak-tester.exe`, also in the Help menu, tries an API the way another program would: this one, or any
+that works like wpiper's `/speak` and `/profiles`. It sends each line of text in turn, then saves and plays the reply.
+
 ## The command line
 
 ```

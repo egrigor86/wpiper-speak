@@ -62,6 +62,7 @@ internal sealed partial class MainWindow
                 await api.StartAsync();
                 _api = api;
                 Status.Text = "The API is on.";
+                SaveSettings(); // The tester reads the port.
             }
         }
         catch (IOException ex) { Status.Text = $"The API could not use port {_settings.ApiPort}. Another program may have it; try a different number. ({ex.Message})"; }

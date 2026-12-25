@@ -27,7 +27,7 @@ The phonemes are the same; `tests/check.py` checks that. Differences in the rest
 
 ## Worth knowing
 
-- `wpiper-speak.exe` and `wpiper-speak-gui.exe` are two small starters for one program,
+- `wpiper-speak.exe`, `wpiper-speak-gui.exe` and `wpiper-speak-tester.exe` are small starters for one program,
   `wpiper-speak.dll`. Windows decides from the .exe whether to open a console, so one cannot do both well.
 - `espeak-ng.dll` is espeak-ng `724808c5`, the revision piper1-gpl uses. The Australian changes were
   made against `688cb603`. Only the data was rebuilt for them, not the DLL.

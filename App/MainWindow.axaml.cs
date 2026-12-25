@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -40,6 +41,11 @@ internal sealed partial class MainWindow : Window
         StopItem.Click += (_, _) => Stop();
         StopButton.Click += (_, _) => Stop();
         PhonemesButton.Click += async (_, _) => await ShowPhonemesAsync();
+        TesterItem.Click += (_, _) =>
+        {
+            try { Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, Program.TesterProgram + ".exe")) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory })?.Dispose(); }
+            catch (System.ComponentModel.Win32Exception ex) { Status.Text = $"The tester could not be opened. {ex.Message}"; }
+        };
         AboutItem.Click += async (_, _) => await ShowAboutAsync();
 
         SidebarItem.Click += (_, _) => ShowSidebar(SidebarItem.IsChecked);
@@ -296,8 +302,13 @@ internal sealed partial class MainWindow : Window
     {
         _work?.Cancel();
         _ = _api?.DisposeAsync().AsTask();
+        SaveSettings();
+        base.OnClosed(e);
+    }
+
+    private void SaveSettings()
+    {
         try { _settings.Save(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { } // Only preferences are lost.
-        base.OnClosed(e);
     }
 }
