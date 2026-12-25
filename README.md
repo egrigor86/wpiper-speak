@@ -12,8 +12,9 @@ has been made. Your choices are kept in `%LOCALAPPDATA%\wpiper-speak\settings.js
 
 ## The API
 
-The **API** page lets other programs and devices ask for speech. Choose the port, the route name, who can
-connect, and what happens to the speech: send it back, stream it, play it here, save it here, or both.
+The **API** page lets other programs and devices ask for speech. Choose the port and who can
+connect, and add as many routes as you like. Each has its own name, and its own choice of voice and of what
+happens to the speech: send it back, stream it, play it here, save it here, or send it on to an outgoing route.
 See [docs/API.md](docs/API.md) for how to call it.
 
 ## The command line

@@ -53,7 +53,7 @@ internal sealed partial class MainWindow : Window
             PhonemesPage.IsVisible = Modes.SelectedIndex == 1;
             ApiPage.IsVisible = Modes.SelectedIndex == 2;
         };
-        foreach (var (choice, action) in new[] { (PlayChoice, SpeechAction.Play), (SaveChoice, SpeechAction.Save), (BothChoice, SpeechAction.PlayAndSave) })
+        foreach (var (choice, action) in new[] { (PlayChoice, SpeechAction.Play), (SaveChoice, SpeechAction.Save), (BothChoice, SpeechAction.PlayAndSave), (SendChoice, SpeechAction.Send) })
         {
             choice.IsChecked = settings.Action == action;
             choice.IsCheckedChanged += (_, _) => { if (choice.IsChecked == true) settings.Action = action; };
@@ -151,13 +151,20 @@ internal sealed partial class MainWindow : Window
         await WorkAsync(async ct =>
         {
             string? path = null;
-            if (action != SpeechAction.Play && (path = await AskWhereToSave(SuggestName(text!))) is null) { Status.Text = "Nothing was saved."; return; }
+            var destination = action == SpeechAction.Send ? _settings.FindOutgoing(_settings.SendTo) ?? throw new InvalidOperationException("Choose where to send it.") : null;
+            if (action is SpeechAction.Save or SpeechAction.PlayAndSave && (path = await AskWhereToSave(SuggestName(text!))) is null) { Status.Text = "Nothing was saved."; return; }
             ct.ThrowIfCancellationRequested();
             Status.Text = "Making the speech…";
             var wav = await Task.Run(() => _speaker.Speak(model, text!, ct), ct);
             _last = wav;
             if (path is not null) await File.WriteAllBytesAsync(path, wav, ct);
-            if (action != SpeechAction.Save) await PlayAsync(wav, path, ct);
+            if (destination is not null)
+            {
+                Status.Text = $"Sending to {destination.Name}…";
+                await Sender.SendAsync(destination, SuggestName(text!), wav, ct);
+                Status.Text = $"Sent to {destination.Name}.";
+            }
+            else if (action != SpeechAction.Save) await PlayAsync(wav, path, ct);
             else Status.Text = $"Saved to {path}";
         });
     }

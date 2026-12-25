@@ -96,6 +96,8 @@
               <RadioButton x:Name="PlayChoice" GroupName="Action" Content="Play" />
               <RadioButton x:Name="SaveChoice" GroupName="Action" Content="Save" />
               <RadioButton x:Name="BothChoice" GroupName="Action" Content="Play and save" />
+              <RadioButton x:Name="SendChoice" GroupName="Action" Content="Send to" />
+              <ComboBox x:Name="SendTo" AutomationProperties.Name="Send to" />
             </StackPanel>
           </DockPanel>
         </Grid>
@@ -116,45 +118,53 @@
           <TextBlock Grid.Row="1" TextWrapping="Wrap" Text="Lets other programs and devices ask for speech. It keeps working while this window is in the system tray." />
           <ScrollViewer Grid.Row="2">
             <StackPanel Spacing="12" Margin="0,0,16,0">
-              <Border x:Name="ApiAddressPanel" IsVisible="False" Padding="12" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundListLowBrush}">
-                <StackPanel Spacing="8">
-                  <SelectableTextBlock x:Name="ApiAddress" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="ApiCopyAddress" Content="Copy address" />
-                    <Button x:Name="ApiCopyExample" Content="Copy example command" />
-                    <Button x:Name="ApiStopSound" Content="Stop sound" />
-                  </StackPanel>
+              <StackPanel x:Name="ApiAddressPanel" IsVisible="False" Spacing="4">
+                <TextBlock Text="Address" FontWeight="SemiBold" />
+                <SelectableTextBlock x:Name="ApiAddress" TextWrapping="Wrap" />
+                <Button x:Name="ApiStopSound" Content="Stop sound" />
+              </StackPanel>
+
+              <DockPanel>
+                <Button x:Name="AddIncoming" DockPanel.Dock="Right" Content="Add…" AutomationProperties.Name="Add an incoming route" />
+                <StackPanel>
+                  <TextBlock Text="Incoming routes" FontWeight="SemiBold" />
+                  <TextBlock Text="Where other programs ask this one for speech." TextWrapping="Wrap" />
                 </StackPanel>
-              </Border>
-              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
-                <TextBlock Text="When asked" VerticalAlignment="Center" />
-                <ComboBox x:Name="ApiModes" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="When asked">
-                  <ComboBoxItem>Send back the finished audio file</ComboBoxItem>
-                  <ComboBoxItem>Stream the audio as it is made</ComboBoxItem>
-                  <ComboBoxItem>Play it on this computer</ComboBoxItem>
-                  <ComboBoxItem>Save it on this computer</ComboBoxItem>
-                  <ComboBoxItem>Play and save it on this computer</ComboBoxItem>
-                </ComboBox>
-                <TextBlock x:Name="ApiFolderLabel" Grid.Row="1" Text="Save in" VerticalAlignment="Center" />
-                <DockPanel x:Name="ApiFolderRow" Grid.Row="1" Grid.Column="1">
-                  <Button x:Name="ApiFolderButton" DockPanel.Dock="Right" Content="Choose…" AutomationProperties.Name="Choose where the API saves" />
-                  <TextBlock x:Name="ApiFolderText" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" />
-                </DockPanel>
-                <TextBlock Grid.Row="2" Text="Route name" VerticalAlignment="Center" />
-                <TextBox x:Name="ApiRoute" Grid.Row="2" Grid.Column="1" MaxLength="100" AutomationProperties.Name="Route name" />
-                <TextBlock Grid.Row="3" Text="Port" VerticalAlignment="Center" />
-                <TextBox x:Name="ApiPort" Grid.Row="3" Grid.Column="1" Width="100" HorizontalAlignment="Left" MaxLength="5" AutomationProperties.Name="Port" />
-                <TextBlock Grid.Row="4" Text="Who can connect" VerticalAlignment="Center" />
-                <StackPanel x:Name="ApiReach" Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="16">
+              </DockPanel>
+              <StackPanel x:Name="IncomingList" Spacing="6" />
+              <DockPanel x:Name="ApiFolderRow">
+                <TextBlock Text="Save in" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <Button x:Name="ApiFolderButton" DockPanel.Dock="Right" Content="Choose…" AutomationProperties.Name="Choose where the API saves" />
+                <TextBlock x:Name="ApiFolderText" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" />
+              </DockPanel>
+
+              <DockPanel>
+                <Button x:Name="AddOutgoing" DockPanel.Dock="Right" Content="Add…" AutomationProperties.Name="Add an outgoing route" />
+                <StackPanel>
+                  <TextBlock Text="Outgoing routes" FontWeight="SemiBold" />
+                  <TextBlock Text="Other places this program can send finished speech to." TextWrapping="Wrap" />
+                </StackPanel>
+              </DockPanel>
+              <StackPanel x:Name="OutgoingList" Spacing="6" />
+
+              <TextBlock Text="Connection" FontWeight="SemiBold" />
+              <TextBlock x:Name="ApiLocked" Text="Stop the API to change these." />
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+                <TextBlock Text="Port" VerticalAlignment="Center" />
+                <TextBox x:Name="ApiPort" Grid.Column="1" Width="100" HorizontalAlignment="Left" MaxLength="5" AutomationProperties.Name="Port" />
+                <TextBlock Grid.Row="1" Text="Who can connect" VerticalAlignment="Center" />
+                <StackPanel x:Name="ApiReach" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="16">
                   <RadioButton x:Name="ApiLocal" GroupName="Reach" Content="Only this computer" />
                   <RadioButton x:Name="ApiNetwork" GroupName="Reach" Content="Anything on my network" />
                 </StackPanel>
-                <CheckBox x:Name="ApiNeedsKey" Grid.Row="5" Content="Need a key" />
-                <DockPanel Grid.Row="5" Grid.Column="1">
+                <CheckBox x:Name="ApiNeedsKey" Grid.Row="2" Content="Need a key" />
+                <DockPanel Grid.Row="2" Grid.Column="1">
                   <Button x:Name="ApiNewKey" DockPanel.Dock="Right" Content="New key" Margin="8,0,0,0" />
                   <TextBox x:Name="ApiKey" MaxLength="200" AutomationProperties.Name="Key" />
                 </DockPanel>
-                <CheckBox x:Name="ApiAutoStart" Grid.Row="6" Grid.ColumnSpan="2" Content="Start the API whenever wpiper-speak opens" />
+                <TextBlock Grid.Row="3" Text="List voices at" VerticalAlignment="Center" />
+                <TextBox x:Name="ApiVoiceLists" Grid.Row="3" Grid.Column="1" PlaceholderText="Nowhere" ToolTip.Tip="Route names, with commas between. Empty turns the list off." AutomationProperties.Name="List voices at" />
+                <CheckBox x:Name="ApiAutoStart" Grid.Row="4" Grid.ColumnSpan="2" Content="Start the API whenever wpiper-speak opens" />
               </Grid>
               <TextBlock x:Name="ApiWarning" TextWrapping="Wrap" Text="Without a key, anyone on your network can use this." />
               <TextBlock Text="Recent requests" FontWeight="SemiBold" />

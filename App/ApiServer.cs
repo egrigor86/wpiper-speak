@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace WPiperSpeak;
 
-/// <summary>Speaks for other programs over HTTP, at one address. docs/API.md describes it for them.</summary>
+/// <summary>Speaks for other programs over HTTP. docs/API.md describes it for them.</summary>
 /// <param name="log">Told about each request, from any thread.</param>
 internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[], CancellationToken, Task> play, Action<string> log) : IAsyncDisposable
 {
@@ -63,11 +63,22 @@ internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[],
             ? IPAddress.IsLoopback(address) ? "this computer" : (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString() : "?";
         try
         {
+            var path = context.Request.Path.Value?.Trim('/');
+            var route = settings.Incoming.FirstOrDefault(r => Settings.SameName(r.Name, path));
+            var list = route is null && settings.VoiceLists.Any(name => Settings.SameName(name, path));
+            if (route is null && !list) throw new Refusal(404, "There is nothing at this address.");
             Check(context.Request);
+            if (route is null)
+            {
+                if (!HttpMethods.IsGet(context.Request.Method)) throw new Refusal(405, "Use GET.");
+                await ReplyAsync(context, 200, ListVoices());
+                log($"Listed the voices for {from}");
+                return;
+            }
             var (text, voice) = await ReadAsync(context.Request);
             if (string.IsNullOrWhiteSpace(text)) throw new Refusal(400, "Send the text to say.");
-            var model = FindModel(voice);
-            var mode = settings.ApiMode;
+            var model = FindModel(route.Voice, voice);
+            var mode = route.Mode;
             var name = MainWindow.SuggestName(text);
             if (mode == ApiMode.Stream) await StreamAsync(context, model, text);
             else
@@ -82,7 +93,7 @@ internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[],
                     context.Response.ContentLength = wav.Length;
                     await context.Response.Body.WriteAsync(wav, context.RequestAborted);
                 }
-                else await UseHereAsync(context, mode, name, wav);
+                else await UseHereAsync(context, route, name, wav);
             }
             log($"{Done(mode)} “{name}” for {from}");
         }
@@ -116,13 +127,13 @@ internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[],
         ApiMode.Stream => "Streamed",
         ApiMode.Play => "Playing",
         ApiMode.Save => "Saved",
+        ApiMode.Send => "Sent on",
         ApiMode.PlayAndSave => "Saved and playing",
         _ => "Sent",
     };
 
     private void Check(HttpRequest request)
     {
-        if (!string.Equals(request.Path.Value?.Trim('/'), settings.ApiRoute, StringComparison.OrdinalIgnoreCase)) throw new Refusal(404, "There is nothing at this address.");
         if (settings.ApiNeedsKey)
         {
             var sent = request.Headers.Authorization.ToString() is var header && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
@@ -154,6 +165,7 @@ internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[],
             }
             catch (InvalidDataException) { throw new Refusal(400, "The form could not be read."); }
         }
+        if (request.ContentType?.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) == true) throw new Refusal(415, "Send text, not audio.");
         using var reader = new StreamReader(request.Body, Encoding.UTF8);
         var body = await reader.ReadToEndAsync(request.HttpContext.RequestAborted);
         if (request.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) != true) return (body.Length > 0 ? body : text, voice);
@@ -166,9 +178,31 @@ internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[],
         catch (Exception ex) when (ex is JsonException or InvalidOperationException) { throw new Refusal(400, "The JSON could not be read. Send {\"text\": \"Hello\"}."); }
     }
 
-    private string FindModel(string? voice)
+    /// <summary>Has the names that wpiper's /voices, /profiles and /v1/audio/voices use, so programs made for any of them work.</summary>
+    private JsonObject ListVoices()
     {
         var names = settings.Voices();
+        JsonArray List() => new([.. names.Select(name => (JsonNode)name)]);
+        var usual = settings.PickVoice(names);
+        return new()
+        {
+            ["voices"] = List(),
+            ["available_profiles"] = List(),
+            ["default"] = usual,
+            ["default_profile"] = usual,
+            ["supported_response_formats"] = new JsonArray("wav"),
+        };
+    }
+
+    /// <param name="always">The route's own voice. If it has one, what the caller asked for does not matter.</param>
+    private string FindModel(string? always, string? voice)
+    {
+        var names = settings.Voices();
+        if (always is not null)
+        {
+            if (!names.Contains(always)) throw new Refusal(500, $"This route's voice, {always}, is missing.");
+            voice = always;
+        }
         // Only ever a name from the list, so a request cannot reach other files.
         var name = string.IsNullOrEmpty(voice) ? settings.PickVoice(names) : names.Find(n => n.Equals(voice, StringComparison.OrdinalIgnoreCase));
         if (name is null) throw new Refusal(400, names.Count == 0 ? "wpiper-speak has no voices yet." : $"There is no such voice. There is: {string.Join(", ", names)}.");
@@ -197,11 +231,18 @@ internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[],
         }
     }
 
-    private async Task UseHereAsync(HttpContext context, ApiMode mode, string name, byte[] wav)
+    private async Task UseHereAsync(HttpContext context, IncomingRoute route, string name, byte[] wav)
     {
+        var mode = route.Mode;
         var reply = new JsonObject { ["seconds"] = Math.Round((wav.Length - 44.0) / BitConverter.ToInt32(wav, 28), 2) };
-        if (mode != ApiMode.Play) reply["saved"] = await SaveAsync(name, wav);
-        if (mode != ApiMode.Save)
+        if (mode == ApiMode.Send)
+        {
+            var destination = settings.FindOutgoing(route.SendTo) ?? throw new Refusal(500, "The outgoing route for this is missing.");
+            await Sender.SendAsync(destination, name, wav, context.RequestAborted);
+            reply["sent"] = destination.Name;
+        }
+        if (mode is ApiMode.Save or ApiMode.PlayAndSave) reply["saved"] = await SaveAsync(name, wav);
+        if (mode is ApiMode.Play or ApiMode.PlayAndSave)
         {
             // Plays after any sound that is already going. The caller does not wait for it.
             var playing = play(wav, _sound.Token);

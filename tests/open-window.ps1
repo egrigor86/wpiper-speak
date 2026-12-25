@@ -47,6 +47,9 @@ try {
   Save-Picture 'tray'
 
   $reply = Invoke-WebRequest 'http://localhost:8036/my-home/say' -Method Post -Body 'Hello there. Done.' -ContentType 'text/plain' -Headers @{ Authorization = 'Bearer test-key-123' } -UseBasicParsing
+  $voices = Invoke-RestMethod 'http://localhost:8036/voices' -Headers @{ Authorization = 'Bearer test-key-123' }
+  Write-Host "The API lists: $($voices.voices -join ', ')"
+  if ($voices.voices -notcontains 'test_voice') { throw 'The API did not list the voice' }
   $audio = $reply.RawContentStream.ToArray()
   Write-Host "The API streamed $($audio.Length) bytes from the tray"
   if ($audio.Length -lt 1000 -or [Text.Encoding]::ASCII.GetString($audio, 0, 4) -ne 'RIFF') { throw 'The API did not send audio' }
