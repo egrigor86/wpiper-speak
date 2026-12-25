@@ -1,0 +1,32 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # The original program, to compare against.
+      - uses: actions/checkout@v4
+        with:
+          repository: egrigor86/wpiper
+          ref: dd89b197192fba183ef671cff3dc4ac8c1fa9035
+          path: wpiper
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: dotnet publish WPiperSpeak.csproj -c Release -o publish
+      - run: python tests/check.py wpiper publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wpiper-speak-win-x64
+          path: publish

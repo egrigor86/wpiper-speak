@@ -1,0 +1,5 @@
+*.dll binary
+*.onnx binary
+espeak-ng-data/** -text
+reference/** -text
+*.sh text eol=lf
