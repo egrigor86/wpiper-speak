@@ -7,12 +7,21 @@ internal static partial class Player
 {
     private const uint Async = 1, NoDefault = 2, Memory = 4;
 
-    /// <summary>Finishes when the sound does. Cancelling stops it.</summary>
+    private static readonly SemaphoreSlim Turn = new(1);
+
+    /// <summary>Waits for any other sound to end, then finishes when this one does. Cancelling stops it.</summary>
     public static async Task PlayAsync(byte[] wav, CancellationToken ct)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Playing sound needs Windows.");
         if (waveOutGetNumDevs() == 0) throw new InvalidOperationException("Windows has no speakers or headphones to play through.");
         var length = TimeSpan.FromSeconds((wav.Length - 44.0) / BitConverter.ToInt32(wav, 28));
+        await Turn.WaitAsync(ct);
+        try { await PlayNowAsync(wav, length, ct); }
+        finally { Turn.Release(); }
+    }
+
+    private static async Task PlayNowAsync(byte[] wav, TimeSpan length, CancellationToken ct)
+    {
         var sound = Marshal.AllocHGlobal(wav.Length); // Must stay put until the sound ends.
         try
         {

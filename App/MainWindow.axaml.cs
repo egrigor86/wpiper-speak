@@ -51,6 +51,7 @@ internal sealed partial class MainWindow : Window
         {
             SpeakPage.IsVisible = Modes.SelectedIndex == 0;
             PhonemesPage.IsVisible = Modes.SelectedIndex == 1;
+            ApiPage.IsVisible = Modes.SelectedIndex == 2;
         };
         foreach (var (choice, action) in new[] { (PlayChoice, SpeechAction.Play), (SaveChoice, SpeechAction.Save), (BothChoice, SpeechAction.PlayAndSave) })
         {
@@ -63,6 +64,7 @@ internal sealed partial class MainWindow : Window
         var beside = Path.Combine(AppContext.BaseDirectory, "voices");
         if (settings.VoiceFolder is null && Directory.Exists(beside)) settings.VoiceFolder = beside;
         LoadVoices();
+        SetUpApi();
     }
 
     private void OnShortcut(object? sender, KeyEventArgs e)
@@ -73,7 +75,7 @@ internal sealed partial class MainWindow : Window
             (KeyModifiers.None, Key.F5) => LoadVoices,
             (KeyModifiers.Control, Key.S) => () => _ = SaveLastAsync(),
             (KeyModifiers.Control, Key.B) => () => ShowSidebar(!Sidebar.IsPaneOpen),
-            (KeyModifiers.Control, Key.Enter) => () => _ = Modes.SelectedIndex == 0 ? SpeakAsync() : ShowPhonemesAsync(),
+            (KeyModifiers.Control, Key.Enter) when Modes.SelectedIndex < 2 => () => _ = Modes.SelectedIndex == 0 ? SpeakAsync() : ShowPhonemesAsync(),
             (KeyModifiers.None, Key.Escape) when _work is not null => Stop,
             _ => null,
         };
@@ -91,12 +93,19 @@ internal sealed partial class MainWindow : Window
 
     private async Task ChooseFolderAsync()
     {
-        var start = _settings.VoiceFolder is { } now ? await StorageProvider.TryGetFolderFromPathAsync(now) : null;
-        var chosen = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose the folder your voices are in", SuggestedStartLocation = start });
-        if (chosen.Count == 0) return;
-        if (chosen[0].TryGetLocalPath() is not { } path) { Status.Text = "That is not an ordinary folder. Choose one on a drive."; return; }
+        if (await AskForFolderAsync("Choose the folder your voices are in", _settings.VoiceFolder) is not { } path) return;
         _settings.VoiceFolder = path;
         LoadVoices();
+    }
+
+    private async Task<string?> AskForFolderAsync(string title, string? now)
+    {
+        var start = now is null ? null : await StorageProvider.TryGetFolderFromPathAsync(now);
+        var chosen = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, SuggestedStartLocation = start });
+        if (chosen.Count == 0) return null;
+        var path = chosen[0].TryGetLocalPath();
+        if (path is null) Status.Text = "That is not an ordinary folder. Choose one on a drive.";
+        return path;
     }
 
     internal void LoadVoices()
@@ -107,8 +116,7 @@ internal sealed partial class MainWindow : Window
         List<string> names = [];
         try
         {
-            if (folder is not null)
-                names = [.. Directory.EnumerateFiles(folder, "*.onnx").Where(f => File.Exists(f + ".json")).Select(f => Path.GetFileNameWithoutExtension(f)).Order(StringComparer.OrdinalIgnoreCase)];
+            names = _settings.Voices();
             Status.Text = folder is null ? "Choose the folder your voices are in to begin."
                 : names.Count == 0 ? "There are no voices in this folder. A voice is two files: name.onnx and name.onnx.json."
                 : names.Count == 1 ? "Ready. 1 voice found." : $"Ready. {names.Count} voices found.";
@@ -119,7 +127,7 @@ internal sealed partial class MainWindow : Window
         }
         _loadingVoices = true;
         Voices.ItemsSource = names;
-        Voices.SelectedItem = names.Find(n => n == _settings.Voice) ?? names.FirstOrDefault();
+        Voices.SelectedItem = _settings.PickVoice(names);
         _loadingVoices = false;
     }
 
@@ -280,6 +288,7 @@ internal sealed partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _work?.Cancel();
+        _ = _api?.DisposeAsync().AsTask();
         try { _settings.Save(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { } // Only preferences are lost.
         base.OnClosed(e);

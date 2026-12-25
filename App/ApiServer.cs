@@ -1,0 +1,239 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading.Channels;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+
+namespace WPiperSpeak;
+
+/// <summary>Speaks for other programs over HTTP, at one address. docs/API.md describes it for them.</summary>
+/// <param name="log">Told about each request, from any thread.</param>
+internal sealed class ApiServer(Settings settings, Speaker speaker, Func<byte[], CancellationToken, Task> play, Action<string> log) : IAsyncDisposable
+{
+    private const int MostText = 1_000_000;
+
+    private sealed class Refusal(int status, string message) : Exception(message)
+    {
+        public int Status => status;
+    }
+
+    private readonly SemaphoreSlim _turn = new(1); // Speaker does one thing at a time; this waits without holding a thread.
+    private CancellationTokenSource _sound = new();
+    private WebApplication? _app;
+
+    public async Task StartAsync()
+    {
+        var builder = WebApplication.CreateEmptyBuilder(new());
+        builder.WebHost.UseKestrelCore().ConfigureKestrel(kestrel =>
+        {
+            kestrel.AddServerHeader = false;
+            kestrel.Limits.MaxRequestBodySize = MostText;
+            if (settings.ApiNetwork) kestrel.ListenAnyIP(settings.ApiPort);
+            else kestrel.ListenLocalhost(settings.ApiPort);
+        });
+        var app = builder.Build();
+        app.Run(HandleAsync);
+        try { await app.StartAsync(); }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
+        _app = app;
+    }
+
+    public void StopSound() => Interlocked.Exchange(ref _sound, new()).Cancel();
+
+    public async ValueTask DisposeAsync()
+    {
+        StopSound();
+        if (_app is null) return;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(2)); // Then cuts off whoever is still connected.
+        await _app.StopAsync(limit.Token);
+        await _app.DisposeAsync();
+    }
+
+    private async Task HandleAsync(HttpContext context)
+    {
+        var from = context.Connection.RemoteIpAddress is { } address
+            ? IPAddress.IsLoopback(address) ? "this computer" : (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString() : "?";
+        try
+        {
+            Check(context.Request);
+            var (text, voice) = await ReadAsync(context.Request);
+            if (string.IsNullOrWhiteSpace(text)) throw new Refusal(400, "Send the text to say.");
+            var model = FindModel(voice);
+            var mode = settings.ApiMode;
+            var name = MainWindow.SuggestName(text);
+            if (mode == ApiMode.Stream) await StreamAsync(context, model, text);
+            else
+            {
+                byte[] wav;
+                await _turn.WaitAsync(context.RequestAborted);
+                try { wav = await Task.Run(() => speaker.Speak(model, text, context.RequestAborted)); }
+                finally { _turn.Release(); }
+                if (mode == ApiMode.File)
+                {
+                    context.Response.ContentType = "audio/wav";
+                    context.Response.ContentLength = wav.Length;
+                    await context.Response.Body.WriteAsync(wav, context.RequestAborted);
+                }
+                else await UseHereAsync(context, mode, name, wav);
+            }
+            log($"{Done(mode)} “{name}” for {from}");
+        }
+        catch (Refusal ex)
+        {
+            log($"Refused {from}: {ex.Message}");
+            await ReplyAsync(context, ex.Status, new() { ["error"] = ex.Message });
+        }
+        catch (BadHttpRequestException ex)
+        {
+            log($"Refused {from}: {ex.Message}");
+            await ReplyAsync(context, ex.StatusCode, new() { ["error"] = ex.Message });
+        }
+        catch (NothingToSayException ex)
+        {
+            log($"Refused {from}: {ex.Message}");
+            await ReplyAsync(context, 400, new() { ["error"] = ex.Message });
+        }
+        catch (OperationCanceledException) { log($"{from} hung up before the end"); }
+        catch (Exception ex)
+        {
+            log($"Failed for {from}: {Program.Explain(ex)}");
+            // The details can name folders on this computer, so they stay in the window.
+            if (context.Response.HasStarted) context.Abort();
+            else await ReplyAsync(context, 500, new() { ["error"] = "The speech failed. The API page in wpiper-speak says why." });
+        }
+    }
+
+    private static string Done(ApiMode mode) => mode switch
+    {
+        ApiMode.Stream => "Streamed",
+        ApiMode.Play => "Playing",
+        ApiMode.Save => "Saved",
+        ApiMode.PlayAndSave => "Saved and playing",
+        _ => "Sent",
+    };
+
+    private void Check(HttpRequest request)
+    {
+        if (!string.Equals(request.Path.Value?.Trim('/'), settings.ApiRoute, StringComparison.OrdinalIgnoreCase)) throw new Refusal(404, "There is nothing at this address.");
+        if (settings.ApiNeedsKey)
+        {
+            var sent = request.Headers.Authorization.ToString() is var header && header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? header[7..].Trim() : request.Headers["X-Api-Key"].ToString();
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(sent), Encoding.UTF8.GetBytes(settings.ApiKey))) throw new Refusal(401, "Send the right key.");
+        }
+        else
+        {
+            // Otherwise any web page open in a browser here could make this computer talk or fill its disk.
+            var origin = request.Headers.Origin.ToString();
+            var otherSite = origin.Length > 0 && !(Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback);
+            if (otherSite || request.Headers["Sec-Fetch-Site"].ToString() is "cross-site" or "same-site") throw new Refusal(403, "Web pages need a key.");
+        }
+        // A web page can also give its own name this computer's address.
+        if (!settings.ApiNetwork && request.Host.Host is not ("localhost" or "127.0.0.1" or "[::1]")) throw new Refusal(403, "Use localhost in the address.");
+        if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsPost(request.Method)) throw new Refusal(405, "Use GET or POST.");
+    }
+
+    private static async Task<(string? Text, string? Voice)> ReadAsync(HttpRequest request)
+    {
+        string? text = request.Query["text"], voice = request.Query["voice"];
+        if (HttpMethods.IsGet(request.Method)) return (text, voice);
+        if (request.HasFormContentType)
+        {
+            try
+            {
+                var form = await request.ReadFormAsync();
+                return ((string?)form["text"] ?? text, (string?)form["voice"] ?? voice);
+            }
+            catch (InvalidDataException) { throw new Refusal(400, "The form could not be read."); }
+        }
+        using var reader = new StreamReader(request.Body, Encoding.UTF8);
+        var body = await reader.ReadToEndAsync(request.HttpContext.RequestAborted);
+        if (request.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) != true) return (body.Length > 0 ? body : text, voice);
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            string? Get(string name) => json.RootElement.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            return (Get("text") ?? Get("input") ?? text, Get("voice") ?? voice); // OpenAI's name for the text is input.
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { throw new Refusal(400, "The JSON could not be read. Send {\"text\": \"Hello\"}."); }
+    }
+
+    private string FindModel(string? voice)
+    {
+        var names = settings.Voices();
+        // Only ever a name from the list, so a request cannot reach other files.
+        var name = string.IsNullOrEmpty(voice) ? settings.PickVoice(names) : names.Find(n => n.Equals(voice, StringComparison.OrdinalIgnoreCase));
+        if (name is null) throw new Refusal(400, names.Count == 0 ? "wpiper-speak has no voices yet." : $"There is no such voice. There is: {string.Join(", ", names)}.");
+        return Path.Combine(settings.VoiceFolder!, name + ".onnx");
+    }
+
+    private async Task StreamAsync(HttpContext context, string model, string text)
+    {
+        var ct = context.RequestAborted;
+        // Making speech never waits for a slow listener, and others get their turn as soon as it is made.
+        var parts = Channel.CreateUnbounded<byte[]>();
+        await _turn.WaitAsync(ct);
+        _ = Task.Run(() =>
+        {
+            Exception? problem = null;
+            try { speaker.Stream(model, text, part => parts.Writer.TryWrite(part), ct); }
+            catch (Exception ex) { problem = ex; }
+            _turn.Release();
+            parts.Writer.Complete(problem);
+        });
+        await foreach (var part in parts.Reader.ReadAllAsync(ct))
+        {
+            context.Response.ContentType = "audio/wav";
+            await context.Response.Body.WriteAsync(part, ct);
+            await context.Response.Body.FlushAsync(ct);
+        }
+    }
+
+    private async Task UseHereAsync(HttpContext context, ApiMode mode, string name, byte[] wav)
+    {
+        var reply = new JsonObject { ["seconds"] = Math.Round((wav.Length - 44.0) / BitConverter.ToInt32(wav, 28), 2) };
+        if (mode != ApiMode.Play) reply["saved"] = await SaveAsync(name, wav);
+        if (mode != ApiMode.Save)
+        {
+            // Plays after any sound that is already going. The caller does not wait for it.
+            var playing = play(wav, _sound.Token);
+            if (playing.IsFaulted) await playing;
+            _ = playing.ContinueWith(p => log($"Could not play “{name}”: {Program.Explain(p.Exception!.InnerException!)}"), TaskContinuationOptions.OnlyOnFaulted);
+            reply["playing"] = true;
+        }
+        await ReplyAsync(context, 200, reply);
+    }
+
+    private async Task<string> SaveAsync(string name, byte[] wav)
+    {
+        Directory.CreateDirectory(settings.ApiSaveFolder);
+        var start = $"{DateTime.Now:yyyy-MM-dd HHmmss} {name}";
+        for (var i = 1; ; i++)
+        {
+            var file = i == 1 ? $"{start}.wav" : $"{start} ({i}).wav";
+            var path = Path.Combine(settings.ApiSaveFolder, file);
+            try
+            {
+                await using var stream = new FileStream(path, FileMode.CreateNew);
+                await stream.WriteAsync(wav);
+                return file;
+            }
+            catch (IOException) when (File.Exists(path) && i < 1000) { }
+        }
+    }
+
+    private static async Task ReplyAsync(HttpContext context, int status, JsonObject reply)
+    {
+        context.Response.StatusCode = status;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsync(reply.ToJsonString());
+    }
+}

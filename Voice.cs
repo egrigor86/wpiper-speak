@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -48,14 +49,13 @@ internal sealed class Voice : IDisposable
         _session = new InferenceSession(model);
     }
 
-    /// <summary>One sentence at a time, as voices are trained, with a short pause between.</summary>
-    public float[] Speak(IEnumerable<string> sentences, VoiceSettings settings, CancellationToken ct)
+    /// <summary>One sentence at a time, as voices are trained. All but the first begin with a short pause.</summary>
+    public IEnumerable<float[]> Speak(IEnumerable<string> sentences, VoiceSettings settings, CancellationToken ct)
     {
-        var audio = new List<float>();
+        var pause = 0;
         foreach (var sentence in sentences.Where(s => !string.IsNullOrWhiteSpace(s)))
         {
             ct.ThrowIfCancellationRequested();
-            if (audio.Count > 0) audio.AddRange(new float[settings.SampleRate / 5]);
             var ids = settings.Encode(sentence);
             List<NamedOnnxValue> inputs =
             [
@@ -64,25 +64,41 @@ internal sealed class Voice : IDisposable
                 NamedOnnxValue.CreateFromTensor("scales", new DenseTensor<float>(new[] { settings.Noise, settings.Length, settings.NoiseW }, [3])),
             ];
             if (settings.Speakers > 1) inputs.Add(NamedOnnxValue.CreateFromTensor("sid", new DenseTensor<long>(new long[] { 0 }, [1])));
-            using var results = _session.Run(inputs);
-            audio.AddRange(results[0].AsEnumerable<float>());
+            float[] audio;
+            using (var results = _session.Run(inputs)) audio = [.. results[0].AsEnumerable<float>()];
+            if (audio.Length == 0) continue; // Only punctuation, such as "...".
+            yield return [.. new float[pause], .. audio];
+            pause = settings.SampleRate / 5;
         }
-        return audio.Count > 0 ? [.. audio] : throw new ArgumentException("There is nothing to say.");
+        if (pause == 0) throw new NothingToSayException();
     }
 
     public void Dispose() => _session.Dispose();
 }
 
+internal sealed class NothingToSayException() : Exception("There is nothing to say.");
+
 internal static class Wav
 {
     /// <summary>16-bit mono, as loud as it can be without distortion.</summary>
-    public static byte[] From(float[] audio, int rate)
+    public static byte[] From(float[] audio, int rate) => [.. Header(rate, (uint)audio.Length * 2), .. Samples(audio, Gain(audio))];
+
+    public static float Gain(float[] audio) => short.MaxValue / Math.Max(0.01f, audio.Max(Math.Abs));
+
+    public static byte[] Samples(float[] audio, float gain)
     {
-        var scale = short.MaxValue / Math.Max(0.01f, audio.Max(Math.Abs));
+        var bytes = new byte[audio.Length * 2];
+        for (var i = 0; i < audio.Length; i++) BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * 2), (short)(audio[i] * gain));
+        return bytes;
+    }
+
+    /// <param name="length">Bytes of sound, or null if not known yet: then it says the most there can be, as other streaming programs do.</param>
+    public static byte[] Header(int rate, uint? length)
+    {
         using var file = new MemoryStream();
         using var writer = new BinaryWriter(file);
         writer.Write("RIFF"u8);
-        writer.Write(36 + audio.Length * 2);
+        writer.Write(length + 36 ?? uint.MaxValue);
         writer.Write("WAVEfmt "u8);
         writer.Write(16);
         writer.Write((short)1); // PCM
@@ -92,8 +108,7 @@ internal static class Wav
         writer.Write((short)2);
         writer.Write((short)16);
         writer.Write("data"u8);
-        writer.Write(audio.Length * 2);
-        foreach (var sample in audio) writer.Write((short)(sample * scale));
+        writer.Write(length ?? uint.MaxValue - 36);
         writer.Flush();
         return file.ToArray();
     }

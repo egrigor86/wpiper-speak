@@ -12,7 +12,7 @@ $exe = (Resolve-Path "$Program/wpiper-speak-gui.exe").Path
 $settings = "$env:LOCALAPPDATA\wpiper-speak\settings.json"
 if (Test-Path $settings) { throw "$settings exists; this test would replace it" }
 New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
-@{ voiceFolder = $PSScriptRoot } | ConvertTo-Json | Set-Content $settings
+@{ voiceFolder = $PSScriptRoot; api = @{ port = 8036; route = "my-home/say"; mode = "Stream"; key = "test-key-123"; needsKey = $true; autoStart = $true } } | ConvertTo-Json | Set-Content $settings
 
 function Wait-For([string]$What, [scriptblock]$Test) {
   foreach ($i in 1..60) { $found = & $Test; if ($found) { return $found }; Start-Sleep -Milliseconds 500 }
@@ -46,10 +46,19 @@ try {
   if ($process.HasExited) { throw 'Minimizing ended the program' }
   Save-Picture 'tray'
 
+  $reply = Invoke-WebRequest 'http://localhost:8036/my-home/say' -Method Post -Body 'Hello there. Done.' -ContentType 'text/plain' -Headers @{ Authorization = 'Bearer test-key-123' } -UseBasicParsing
+  $audio = $reply.RawContentStream.ToArray()
+  Write-Host "The API streamed $($audio.Length) bytes from the tray"
+  if ($audio.Length -lt 1000 -or [Text.Encoding]::ASCII.GetString($audio, 0, 4) -ne 'RIFF') { throw 'The API did not send audio' }
+
   $second = Start-Process $exe -PassThru
   if (-not $second.WaitForExit(15000)) { throw 'A second copy stayed open' }
   Wait-For 'the window to come back' { [Win.Api]::IsWindowVisible($handle) -and -not [Win.Api]::IsIconic($handle) } | Out-Null
   Save-Picture 'back'
+  $modes = (Find 'Modes').FindAll('Children', [Windows.Automation.Condition]::TrueCondition)
+  $modes[2].GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  Start-Sleep 1
+  Save-Picture 'api'
 
   $process.CloseMainWindow() | Out-Null
   if (-not $process.WaitForExit(15000)) { throw 'Closing the window did not end the program' }

@@ -10,6 +10,12 @@ Open `wpiper-speak-gui.exe`. Choose the folder your voices are in, type somethin
 the window in the system tray (turn that off in the View menu). Playing starts once all of the speech
 has been made. Your choices are kept in `%LOCALAPPDATA%\wpiper-speak\settings.json`; what you type is not.
 
+## The API
+
+The **API** page lets other programs and devices ask for speech. Choose the port, the route name, who can
+connect, and what happens to the speech: send it back, stream it, play it here, save it here, or both.
+See [docs/API.md](docs/API.md) for how to call it.
+
 ## The command line
 
 ```

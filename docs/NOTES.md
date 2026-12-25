@@ -22,7 +22,7 @@ The phonemes are the same; `tests/check.py` checks that. Differences in the rest
 | Sentences | `synthesize.py` runs them all through the model at once | one at a time, with a 0.2 second pause |
 | Voices with several speakers | not supported | uses the first |
 | Output | WAV, MP3, Opus, FLAC, PCM, AAC | 16-bit mono WAV |
-| Web server, with an OpenAI-compatible address | `wpiper_server.py` | none |
+| Web server | `wpiper_server.py`, several addresses, OpenAI-compatible | the API page, one address, WAV only ([API.md](API.md)) |
 | Audiobooks, subtitles, spelling out numbers | `wpiper/audiobook/` | none |
 
 ## Worth knowing

@@ -16,7 +16,7 @@ public static class TestApp
 }
 
 /// <summary>Drives the real window, without a screen, with the voice that only makes noise.</summary>
-public sealed class WindowTests : IDisposable
+public sealed partial class WindowTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("wpiper speak").FullName;
     private string SettingsPath => Path.Combine(_folder, "settings.json");
@@ -119,6 +119,10 @@ public sealed class WindowTests : IDisposable
         var window = Open();
         await window.SpeakAsync();
         Assert.Equal("Type something first.", Status(window));
+        Find<TextBox>(window, "Input").Text = "Hello";
+        Find<TextBox>(window, "Input").Text = "...";
+        await window.SpeakAsync();
+        Assert.Equal("There is nothing to say.", Status(window));
         Find<TextBox>(window, "Input").Text = "Hello";
         window.Play = (_, _) => throw new InvalidOperationException("No speakers.");
         await window.SpeakAsync();

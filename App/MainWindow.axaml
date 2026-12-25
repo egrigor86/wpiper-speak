@@ -63,6 +63,14 @@
                 <TextBlock Text="Pronunciation" VerticalAlignment="Center" />
               </StackPanel>
             </ListBoxItem>
+            <ListBoxItem ToolTip.Tip="API" AutomationProperties.Name="API">
+              <StackPanel Orientation="Horizontal">
+                <Panel Width="48">
+                  <PathIcon Width="18" Height="18" Data="M3,4 H21 V10 H3 Z M5,6 V8 H7 V6 Z M3,14 H21 V20 H3 Z M5,16 V18 H7 V16 Z M11,10 H13 V14 H11 Z" />
+                </Panel>
+                <TextBlock Text="API" VerticalAlignment="Center" />
+              </StackPanel>
+            </ListBoxItem>
           </ListBox>
         </DockPanel>
       </SplitView.Pane>
@@ -98,6 +106,61 @@
           <TextBox x:Name="PhonemesInput" Grid.Row="2" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="Type or paste words to check" AutomationProperties.Name="Words to check" />
           <Button x:Name="PhonemesButton" Grid.Row="3" Classes="accent" Content="Show pronunciation" />
           <TextBox x:Name="PhonemesOutput" Grid.Row="4" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontSize="16" AutomationProperties.Name="Pronunciation" />
+        </Grid>
+
+        <Grid x:Name="ApiPage" Grid.Row="1" RowDefinitions="Auto,Auto,*" RowSpacing="10" IsVisible="False">
+          <DockPanel>
+            <Button x:Name="ApiButton" DockPanel.Dock="Right" Classes="accent" Content="Start" AutomationProperties.Name="Start or stop the API" />
+            <TextBlock Classes="title" Text="API" />
+          </DockPanel>
+          <TextBlock Grid.Row="1" TextWrapping="Wrap" Text="Lets other programs and devices ask for speech. It keeps working while this window is in the system tray." />
+          <ScrollViewer Grid.Row="2">
+            <StackPanel Spacing="12" Margin="0,0,16,0">
+              <Border x:Name="ApiAddressPanel" IsVisible="False" Padding="12" CornerRadius="4" Background="{DynamicResource SystemControlBackgroundListLowBrush}">
+                <StackPanel Spacing="8">
+                  <SelectableTextBlock x:Name="ApiAddress" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="ApiCopyAddress" Content="Copy address" />
+                    <Button x:Name="ApiCopyExample" Content="Copy example command" />
+                    <Button x:Name="ApiStopSound" Content="Stop sound" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <Grid ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+                <TextBlock Text="When asked" VerticalAlignment="Center" />
+                <ComboBox x:Name="ApiModes" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.Name="When asked">
+                  <ComboBoxItem>Send back the finished audio file</ComboBoxItem>
+                  <ComboBoxItem>Stream the audio as it is made</ComboBoxItem>
+                  <ComboBoxItem>Play it on this computer</ComboBoxItem>
+                  <ComboBoxItem>Save it on this computer</ComboBoxItem>
+                  <ComboBoxItem>Play and save it on this computer</ComboBoxItem>
+                </ComboBox>
+                <TextBlock x:Name="ApiFolderLabel" Grid.Row="1" Text="Save in" VerticalAlignment="Center" />
+                <DockPanel x:Name="ApiFolderRow" Grid.Row="1" Grid.Column="1">
+                  <Button x:Name="ApiFolderButton" DockPanel.Dock="Right" Content="Choose…" AutomationProperties.Name="Choose where the API saves" />
+                  <TextBlock x:Name="ApiFolderText" VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" />
+                </DockPanel>
+                <TextBlock Grid.Row="2" Text="Route name" VerticalAlignment="Center" />
+                <TextBox x:Name="ApiRoute" Grid.Row="2" Grid.Column="1" MaxLength="100" AutomationProperties.Name="Route name" />
+                <TextBlock Grid.Row="3" Text="Port" VerticalAlignment="Center" />
+                <TextBox x:Name="ApiPort" Grid.Row="3" Grid.Column="1" Width="100" HorizontalAlignment="Left" MaxLength="5" AutomationProperties.Name="Port" />
+                <TextBlock Grid.Row="4" Text="Who can connect" VerticalAlignment="Center" />
+                <StackPanel x:Name="ApiReach" Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="16">
+                  <RadioButton x:Name="ApiLocal" GroupName="Reach" Content="Only this computer" />
+                  <RadioButton x:Name="ApiNetwork" GroupName="Reach" Content="Anything on my network" />
+                </StackPanel>
+                <CheckBox x:Name="ApiNeedsKey" Grid.Row="5" Content="Need a key" />
+                <DockPanel Grid.Row="5" Grid.Column="1">
+                  <Button x:Name="ApiNewKey" DockPanel.Dock="Right" Content="New key" Margin="8,0,0,0" />
+                  <TextBox x:Name="ApiKey" MaxLength="200" AutomationProperties.Name="Key" />
+                </DockPanel>
+                <CheckBox x:Name="ApiAutoStart" Grid.Row="6" Grid.ColumnSpan="2" Content="Start the API whenever wpiper-speak opens" />
+              </Grid>
+              <TextBlock x:Name="ApiWarning" TextWrapping="Wrap" Text="Without a key, anyone on your network can use this." />
+              <TextBlock Text="Recent requests" FontWeight="SemiBold" />
+              <ItemsControl x:Name="ApiLog" />
+            </StackPanel>
+          </ScrollViewer>
         </Grid>
       </Grid>
     </SplitView>
