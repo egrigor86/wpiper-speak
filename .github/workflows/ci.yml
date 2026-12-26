@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: egrigor86/wpiper
-          ref: dd89b197192fba183ef671cff3dc4ac8c1fa9035
+          ref: ab71b5c2563a619ac8902d694ed5e95fe3f6c2ba
           path: wpiper
       - uses: actions/setup-dotnet@v4
         with:
